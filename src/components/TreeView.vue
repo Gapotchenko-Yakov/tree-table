@@ -16,28 +16,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue';
-import { AgGridVue } from 'ag-grid-vue3';
-import type { ColDef, GridApi, GridReadyEvent, GetDataPath, GridOptions } from 'ag-grid-community';
+import type { ColDef, GetDataPath, GridApi, GridReadyEvent } from 'ag-grid-community';
 import 'ag-grid-community/styles/ag-grid.css';
 import 'ag-grid-community/styles/ag-theme-alpine.css';
 import 'ag-grid-enterprise';
+import { AgGridVue } from 'ag-grid-vue3';
+import { ref, shallowRef } from 'vue';
 
-// Типы данных
-interface FlatItem {
-  id: string | number;
-  parent: string | number | null;
-  label: string;
-  [key: string]: any;
-}
+import type { Item } from '../store/TreeStore';
+import { TreeStore } from '../store/TreeStore';
 
-interface TreeNode extends FlatItem {
-  path: string[];
-  hasChildren?: boolean;
-}
-
-// Моковые данные из задания
-const flatItems: FlatItem[] = [
+const flatItems: Item[] = [
   { id: 1, parent: null, label: 'Айтем 1' },
   { id: '91064cee', parent: 1, label: 'Айтем 2' },
   { id: 3, parent: 1, label: 'Айтем 3' },
@@ -48,48 +37,38 @@ const flatItems: FlatItem[] = [
   { id: 8, parent: 4, label: 'Айтем 8' },
 ];
 
-// Преобразование плоской структуры в дерево для AG Grid
-const buildTreeData = (items: FlatItem[]): TreeNode[] => {
-  const itemMap = new Map<string | number, TreeNode>();
-  const rootNodes: TreeNode[] = [];
-  
-  // Создаем узлы и определяем детей
-  items.forEach(item => {
+const store = new TreeStore(flatItems);
+
+interface TreeNode extends Item {
+  path: string[];
+  hasChildren?: boolean;
+}
+
+// Преобразование TreeStore -> AG Grid tree
+const buildTreeFromRoot = (store: TreeStore): TreeNode[] => {
+  const result: TreeNode[] = [];
+
+  const buildNode = (item: Item, parentPath: string[]): TreeNode => {
+    const children = store.getChildren(item.id);
     const node: TreeNode = {
       ...item,
-      path: [],
-      hasChildren: false
+      path: [...parentPath, item.label],
+      hasChildren: children.length > 0
     };
-    itemMap.set(item.id, node);
-  });
 
-  // Строим пути и определяем родительские связи
-  items.forEach(item => {
-    const node = itemMap.get(item.id)!;
-    const path: string[] = [];
-    let parentId = item.parent;
-    
-    while (parentId !== null) {
-      const parent = itemMap.get(parentId);
-      if (!parent) break;
-      
-      path.unshift(parent.label);
-      parent.hasChildren = true;
-      parentId = parent.parent;
-    }
-    
-    node.path = [...path, node.label];
-    
-    if (item.parent === null) {
-      rootNodes.push(node);
-    }
-  });
+    // Рекурсивно строим потомков
+    children.forEach(child => buildNode(child, node.path));
+    result.push(node);
+    return node;
+  };
 
-  return Array.from(itemMap.values());
+  // Начинаем с корней
+  store.getAll().filter(i => i.parent === null).forEach(root => buildNode(root, []));
+  return result;
 };
 
-// Данные для таблицы
-const treeData = ref<TreeNode[]>(buildTreeData(flatItems));
+
+const treeData = ref<TreeNode[]>(buildTreeFromRoot(store));
 
 // Настройки AG Grid
 const gridApi = shallowRef<GridApi | null>(null);
@@ -99,24 +78,28 @@ const autoGroupColumnDef = ref<ColDef>({
   minWidth: 200,
   cellRendererParams: {
     suppressCount: true,
-    innerRenderer: 'label'
-  }
+    innerRenderer: (params: any) => {
+      const type = params.data.hasChildren ? 'Группа' : 'Элемент';
+      return `<div class="category-cell">
+                <span class="category-badge">${type}</span>
+              </div>`;
+    },
+  },
 });
 
 const columnDefs = ref<ColDef[]>([
   {
     headerName: '№ п/п',
-    valueGetter: 'node.rowIndex + 1',
+    valueGetter: (params: any) => {
+      return params.node.rowIndex + 1;
+    },
     width: 60,
     sortable: true,
   },
-    {
+  {
     field: 'label',
     headerName: 'Наименование',
     flex: 1,
-    cellRendererParams: {
-      suppressCount: true
-    }
   },
 ]);
 
@@ -124,9 +107,10 @@ const defaultColDef = ref<ColDef>({
   sortable: true,
   resizable: true,
   filter: true,
-  flex: 1
+  flex: 1,
 });
 
+// TODO: make autoGroupColumnDef second column
 // const gridOptions: GridOptions = {
 //     // @ts-ignore
 //   suppressAutoColumn: true
@@ -147,5 +131,20 @@ const onGridReady = (params: GridReadyEvent) => {
   width: 800px;
   margin: 0 auto;
   padding: 20px;
+}
+
+.category-cell {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.category-badge {
+  font-weight: bold;
+  color: #fff;
+  background-color: #007bff;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
 }
 </style>
