@@ -102,19 +102,19 @@ export class TreeStore {
     /** Все потомки рекурсивно */
     getAllChildren(id: ID): Item[] {
         const result: Item[] = [];
-        const stack: ID[] = [id];
 
-        while (stack.length) {
-            const currentId = stack.pop()!;
+        const dfs = (currentId: ID) => {
             const children = this.getChildren(currentId);
-            children.forEach(child => {
+            for (const child of children) {
                 result.push(child);
-                stack.push(child.id);
-            });
-        }
+                dfs(child.id);
+            }
+        };
 
+        dfs(id);
         return result;
     }
+
 
     /** Все родители до корня, включая элемент, с кэшированием */
     getAllParents(id: ID): Item[] {
