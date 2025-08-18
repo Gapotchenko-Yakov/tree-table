@@ -11,6 +11,7 @@
       :groupDefaultExpanded="groupDefaultExpanded"
       :getDataPath="getDataPath"
       @grid-ready="onGridReady"
+      @row-group-opened="updateRowNumbers"
     />
   </div>
 </template>
@@ -42,6 +43,7 @@ const store = new TreeStore(flatItems);
 interface TreeNode extends Item {
   path: string[];
   hasChildren?: boolean;
+  rowNumber?: number;
 }
 
 // Преобразование TreeStore -> AG Grid tree
@@ -53,12 +55,11 @@ const buildTreeFromRoot = (store: TreeStore): TreeNode[] => {
     const node: TreeNode = {
       ...item,
       path: [...parentPath, item.label],
-      hasChildren: children.length > 0
+      hasChildren: children.length > 0,
     };
 
-    // Рекурсивно строим потомков
-    children.forEach(child => buildNode(child, node.path));
     result.push(node);
+    children.forEach(child => buildNode(child, node.path));
     return node;
   };
 
@@ -66,7 +67,6 @@ const buildTreeFromRoot = (store: TreeStore): TreeNode[] => {
   store.getAll().filter(i => i.parent === null).forEach(root => buildNode(root, []));
   return result;
 };
-
 
 const treeData = ref<TreeNode[]>(buildTreeFromRoot(store));
 
@@ -90,9 +90,7 @@ const autoGroupColumnDef = ref<ColDef>({
 const columnDefs = ref<ColDef[]>([
   {
     headerName: '№ п/п',
-    valueGetter: (params: any) => {
-      return params.node.rowIndex + 1;
-    },
+    field: 'rowNumber',
     width: 60,
     sortable: true,
   },
@@ -119,9 +117,19 @@ const defaultColDef = ref<ColDef>({
 const groupDefaultExpanded = ref(1);
 const getDataPath = ref<GetDataPath>((data: TreeNode) => data.path);
 
+// Пересчёт номера строки
+const updateRowNumbers = () => {
+  if (!gridApi.value) return;
+  let counter = 1;
+  gridApi.value.forEachNode(node => {
+    node.setDataValue('rowNumber', counter++);
+  });
+};
+
 const onGridReady = (params: GridReadyEvent) => {
   gridApi.value = params.api;
   params.api.sizeColumnsToFit();
+  updateRowNumbers(); // первый пересчёт
 };
 </script>
 
