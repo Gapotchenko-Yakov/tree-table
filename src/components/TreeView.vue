@@ -24,8 +24,9 @@ import 'ag-grid-enterprise';
 import { AgGridVue } from 'ag-grid-vue3';
 import { ref, shallowRef } from 'vue';
 
-import type { Item } from '../store/TreeStore';
 import { TreeStore } from '../store/TreeStore';
+import type { Item, TreeNode } from '../types/tree';
+import { buildTreeFromRoot } from '../utils/tree';
 
 const flatItems: Item[] = [
   { id: 1, parent: null, label: 'Айтем 1' },
@@ -39,34 +40,6 @@ const flatItems: Item[] = [
 ];
 
 const store = new TreeStore(flatItems);
-
-interface TreeNode extends Item {
-  path: string[];
-  hasChildren?: boolean;
-  rowNumber?: number;
-}
-
-// Преобразование TreeStore -> AG Grid tree
-const buildTreeFromRoot = (store: TreeStore): TreeNode[] => {
-  const result: TreeNode[] = [];
-
-  const buildNode = (item: Item, parentPath: string[]): TreeNode => {
-    const children = store.getChildren(item.id);
-    const node: TreeNode = {
-      ...item,
-      path: [...parentPath, item.label],
-      hasChildren: children.length > 0,
-    };
-
-    result.push(node);
-    children.forEach(child => buildNode(child, node.path));
-    return node;
-  };
-
-  // Начинаем с корней
-  store.getAll().filter(i => i.parent === null).forEach(root => buildNode(root, []));
-  return result;
-};
 
 const treeData = ref<TreeNode[]>(buildTreeFromRoot(store));
 

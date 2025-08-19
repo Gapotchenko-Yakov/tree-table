@@ -1,11 +1,5 @@
-export type ID = string | number;
+import type { ID, Item } from "../types/tree";
 
-export interface Item {
-    id: ID;
-    parent: ID | null;
-    label: string;
-    [key: string]: any;
-}
 
 export class TreeStore {
     private mapId: Map<ID, Item> = new Map();
